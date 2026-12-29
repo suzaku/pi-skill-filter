@@ -1,0 +1,11 @@
+{
+  "name": "pi-skill-filter",
+  "version": "0.0.0",
+  "type": "module",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*"
+  }
+}
