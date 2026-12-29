@@ -12,9 +12,9 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-	getAgentDir,
 	type ExtensionAPI,
 	type ExtensionCommandContext,
+	getAgentDir,
 	type KeybindingsManager,
 	type Skill,
 	type Theme,
@@ -30,9 +30,9 @@ import {
 	matchesKey,
 	renderFakeCursor,
 	sliceByColumn,
-	truncateToWidth,
 	type TuiMouseEvent,
 	type TuiMouseEventResult,
+	truncateToWidth,
 	visibleWidth,
 	wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
@@ -153,7 +153,9 @@ function showList(ctx: ExtensionCommandContext): void {
 		return;
 	}
 
-	const skills = loadedSkills(ctx).slice().sort((a, b) => a.name.localeCompare(b.name));
+	const skills = loadedSkills(ctx)
+		.slice()
+		.sort((a, b) => a.name.localeCompare(b.name));
 	const lines: string[] = [];
 	if (skills.length === 0) {
 		lines.push("No skills found.");
@@ -312,18 +314,16 @@ function applyFilter(skills: Skill[], state: SkillFilterState): void {
 
 function resolveSkill(skills: readonly Skill[], query: string): { skill: Skill } | { error: string } {
 	const exact = skills.filter((skill) => skill.name === query);
-	if (exact.length === 1) return { skill: exact[0]! };
+	if (exact.length === 1 && exact[0]) return { skill: exact[0] };
 	if (exact.length > 1) return ambiguous(query, exact);
 
 	const folded = query.toLowerCase();
 	const insensitive = skills.filter((skill) => skill.name.toLowerCase() === folded);
-	if (insensitive.length === 1) return { skill: insensitive[0]! };
+	if (insensitive.length === 1 && insensitive[0]) return { skill: insensitive[0] };
 	if (insensitive.length > 1) return ambiguous(query, insensitive);
 
-	const prefix = skills.filter(
-		(skill) => skill.name.startsWith(query) || skill.name.toLowerCase().startsWith(folded),
-	);
-	if (prefix.length === 1) return { skill: prefix[0]! };
+	const prefix = skills.filter((skill) => skill.name.startsWith(query) || skill.name.toLowerCase().startsWith(folded));
+	if (prefix.length === 1 && prefix[0]) return { skill: prefix[0] };
 	if (prefix.length > 1) return ambiguous(query, prefix);
 
 	return { error: `Skill not found: "${query}". Use /skill-filter list to see available skills.` };
@@ -422,10 +422,7 @@ async function reloadAfterChange(ctx: ExtensionCommandContext, summary: string):
 	} catch (error) {
 		// A reload that fails after shutdown leaves this ctx stale; don't notify with it.
 		try {
-			ctx.ui.notify(
-				`Saved, but Pi did not reload: ${errorMessage(error)}. It applies on the next turn.`,
-				"warning",
-			);
+			ctx.ui.notify(`Saved, but Pi did not reload: ${errorMessage(error)}. It applies on the next turn.`, "warning");
 		} catch {
 			// The failed reload already reported the error, or this ctx can no longer notify.
 		}
@@ -475,7 +472,11 @@ function completionItems(argumentText: string, skills: readonly SkillCompletion[
 	}
 
 	const subcommand = SUBCOMMANDS.find((candidate) => candidate === tokens[0]?.toLowerCase());
-	if ((subcommand !== "enable" && subcommand !== "disable") || tokens.length > 2 || (tokens.length === 2 && trailingSpace)) {
+	if (
+		(subcommand !== "enable" && subcommand !== "disable") ||
+		tokens.length > 2 ||
+		(tokens.length === 2 && trailingSpace)
+	) {
 		return [];
 	}
 
@@ -679,10 +680,7 @@ class SkillFilterComponent implements Component {
 			}
 			if (range.start > 0 || range.end < this.filtered.length) {
 				lines.push(
-					truncateToWidth(
-						this.theme.fg("dim", `  (${this.selectedIndex + 1}/${this.filtered.length})`),
-						width,
-					),
+					truncateToWidth(this.theme.fg("dim", `  (${this.selectedIndex + 1}/${this.filtered.length})`), width),
 				);
 			}
 			const selected = this.filtered[this.selectedIndex];
