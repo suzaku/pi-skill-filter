@@ -1,6 +1,7 @@
 {
   "name": "pi-skill-filter",
   "version": "0.0.0",
+  "description": "Toggle which skills Pi includes in the system prompt, without editing SKILL.md",
   "type": "module",
   "pi": {
     "extensions": ["./index.ts"]
