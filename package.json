@@ -2,6 +2,7 @@
 	"name": "pi-skill-filter",
 	"version": "0.1.0",
 	"description": "Toggle which skills Pi includes in the system prompt, without editing SKILL.md",
+	"license": "MIT",
 	"keywords": [
 		"pi-package"
 	],
