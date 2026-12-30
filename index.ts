@@ -12,6 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+	CustomEditor,
 	type ExtensionAPI,
 	type ExtensionCommandContext,
 	getAgentDir,
@@ -24,6 +25,7 @@ import {
 	type Component,
 	CURSOR_MARKER,
 	decodePrintableKey,
+	type EditorComponent,
 	fuzzyMatch,
 	getSelectPageIndex,
 	Key,
@@ -61,14 +63,22 @@ export default function (pi: ExtensionAPI) {
 	let lastStateError: string | undefined;
 
 	pi.on("session_start", (_event, ctx) => {
+		const previousEditor = ctx.ui.getEditorComponent();
+		ctx.ui.setEditorComponent((tui, theme, keybindings) => {
+			const editor =
+				previousEditor?.(tui, theme, keybindings) ??
+				new CustomEditor(tui, theme, keybindings, { embedWorkingStatus: true });
+			return installSkillTabCycling(editor, keybindings);
+		});
+
 		ctx.ui.addAutocompleteProvider((current) => ({
 			async getSuggestions(lines, cursorLine, cursorCol, options) {
 				const argumentText = skillFilterArgument(lines, cursorLine, cursorCol);
 				if (argumentText === undefined) {
 					return current.getSuggestions(lines, cursorLine, cursorCol, options);
 				}
-				// Tab asks for file completions. A single skill-filter match is inserted by the editor;
-				// several matches open the chooser. Typing does not open a one-item chooser.
+				// Explicit Tab. A unique skill name is one item; skill-name Tab handling lists it
+				// instead of inserting it. Typing does not open a one-item chooser.
 				if (options.force) {
 					const items = completionItems(argumentText, skillCompletions(pi));
 					return items.length > 0 ? { items, prefix: argumentText } : null;
@@ -101,7 +111,7 @@ export default function (pi: ExtensionAPI) {
 		description: "Toggle, list, enable, or disable skills in the system prompt",
 		getArgumentCompletions(prefix: string) {
 			const items = completionItems(prefix, skillCompletions(pi));
-			// One match is completed by Tab instead of shown as a chooser.
+			// Several matches open a chooser while typing. One match stays hidden until Tab.
 			return items.length > 1 ? items : null;
 		},
 		handler: async (args, ctx) => {
@@ -471,15 +481,8 @@ function completionItems(argumentText: string, skills: readonly SkillCompletion[
 		}));
 	}
 
-	const subcommand = SUBCOMMANDS.find((candidate) => candidate === tokens[0]?.toLowerCase());
-	if (
-		(subcommand !== "enable" && subcommand !== "disable") ||
-		tokens.length > 2 ||
-		(tokens.length === 2 && trailingSpace)
-	) {
-		return [];
-	}
-
+	if (!isSkillNameArgument(argumentText)) return [];
+	const subcommand = tokens[0]?.toLowerCase() === "disable" ? "disable" : "enable";
 	const query = (tokens[1] ?? "").toLowerCase();
 	return skills
 		.filter((skill) => skill.name.toLowerCase().startsWith(query))
@@ -488,6 +491,106 @@ function completionItems(argumentText: string, skills: readonly SkillCompletion[
 			label: skill.name,
 			description: skill.description,
 		}));
+}
+
+/** True while the cursor is completing a skill name for enable or disable, not the subcommand itself. */
+function isSkillNameArgument(argumentText: string): boolean {
+	const trailingSpace = /\s$/.test(argumentText);
+	const tokens = argumentText.trim().split(/\s+/).filter(Boolean);
+	if (tokens.length === 0 || tokens.length > 2 || (tokens.length === 2 && trailingSpace)) return false;
+	if (tokens.length === 1 && !trailingSpace) return false;
+	const subcommand = tokens[0]?.toLowerCase();
+	return subcommand === "enable" || subcommand === "disable";
+}
+
+function isSkillCompletionItem(item: AutocompleteItem, argumentText: string): boolean {
+	const subcommand = argumentText.trim().split(/\s+/)[0]?.toLowerCase();
+	return (
+		(subcommand === "enable" || subcommand === "disable") &&
+		item.label.length > 0 &&
+		item.value === `${subcommand} ${item.label} `
+	);
+}
+
+const cyclingEditors = new WeakSet<object>();
+
+interface SkillCompletionList {
+	filteredItems?: readonly AutocompleteItem[];
+	selectedIndex?: number;
+	setSelectedIndex?(index: number): void;
+}
+
+interface SkillCompletionEditor extends EditorComponent {
+	isShowingAutocomplete?(): boolean;
+	getLines?(): string[];
+	getCursor?(): { line: number; col: number };
+	insertCompletion?(item: AutocompleteItem, prefix: string): void;
+	applyAutocompleteSuggestions?(suggestions: { items: AutocompleteItem[]; prefix: string }, state: string): void;
+	autocompleteList?: SkillCompletionList;
+	autocompleteState?: string | null;
+}
+
+/**
+ * The built-in chooser inserts a unique Tab match and accepts the highlighted row on the next Tab.
+ * For enable/disable skill names, the first Tab only lists matches. Another Tab accepts a skill when
+ * it is the only row; otherwise it moves to the next row and wraps.
+ */
+function installSkillTabCycling(editor: EditorComponent, keybindings: KeybindingsManager): EditorComponent {
+	if (cyclingEditors.has(editor)) return editor;
+	const target = editor as SkillCompletionEditor;
+	const canCycle = typeof target.handleInput === "function" && typeof target.isShowingAutocomplete === "function";
+	const canListUnique =
+		typeof target.insertCompletion === "function" && typeof target.applyAutocompleteSuggestions === "function";
+	if (!canCycle && !canListUnique) return editor;
+	cyclingEditors.add(editor);
+
+	if (canCycle) {
+		const originalHandleInput = target.handleInput.bind(target);
+		target.handleInput = (data: string) => {
+			if (keybindings.matches(data, "tui.input.tab") && cycleOpenSkillList(target)) return;
+			originalHandleInput(data);
+		};
+	}
+	if (canListUnique && target.insertCompletion) {
+		const originalInsert = target.insertCompletion.bind(target);
+		target.insertCompletion = (item, prefix) => {
+			if (!target.autocompleteState && isSkillNameCompletion(target, item, prefix)) {
+				target.applyAutocompleteSuggestions?.({ items: [item], prefix }, "force");
+				return;
+			}
+			originalInsert(item, prefix);
+		};
+	}
+	return editor;
+}
+
+function skillNameArgument(editor: SkillCompletionEditor): string | undefined {
+	if (!editor.getLines || !editor.getCursor) return undefined;
+	const cursor = editor.getCursor();
+	const argument = skillFilterArgument(editor.getLines(), cursor.line, cursor.col);
+	if (argument === undefined || !isSkillNameArgument(argument)) return undefined;
+	return argument;
+}
+
+function isSkillNameCompletion(editor: SkillCompletionEditor, item: AutocompleteItem, prefix: string): boolean {
+	const argument = skillNameArgument(editor);
+	return argument !== undefined && argument === prefix && isSkillCompletionItem(item, argument);
+}
+
+/** Move the open skill list to the next row. A single row is left for Tab to accept. */
+function cycleOpenSkillList(editor: SkillCompletionEditor): boolean {
+	if (!editor.isShowingAutocomplete?.()) return false;
+	const argument = skillNameArgument(editor);
+	const list = editor.autocompleteList;
+	const items = list?.filteredItems;
+	if (!argument || !items || items.length <= 1 || !list.setSelectedIndex) return false;
+	if (!items.every((item) => isSkillCompletionItem(item, argument))) return false;
+	const count = items.length;
+	const selected = list.selectedIndex;
+	const current = selected === undefined || selected < 0 || selected >= count ? 0 : selected;
+	list.setSelectedIndex((current + 1) % count);
+	editor.invalidate();
+	return true;
 }
 
 /**
