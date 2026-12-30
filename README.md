@@ -20,6 +20,8 @@ pi install git:github.com/suzaku/pi-skill-filter
 
 `/skill-filter` opens a picker sorted by name.
 
+![Skill Filter picker](screenshot.png)
+
 | Key | Action |
 | --- | --- |
 | `↑` `↓` or `j` `k` | Move |
