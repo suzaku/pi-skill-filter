@@ -62,3 +62,5 @@ Each skill name maps to `"on"` or `"off"`. A name left out keeps that skill's ow
 npm ci
 npm run check
 ```
+
+`npm ci` points Git at `.githooks`, so commits run the same `npm run check` as CI. Skip once with `git commit --no-verify`.

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Same check as CI (.github/workflows/ci.yml).
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+echo "pre-commit: npm run check"
+if ! npm run check; then
+	echo "pre-commit: check failed; commit aborted. Fix the errors, or skip once with --no-verify." >&2
+	exit 1
+fi
