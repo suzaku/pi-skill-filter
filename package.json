@@ -2,7 +2,19 @@
 	"name": "pi-skill-filter",
 	"version": "0.0.0",
 	"description": "Toggle which skills Pi includes in the system prompt, without editing SKILL.md",
-	"keywords": ["pi-package"],
+	"keywords": [
+		"pi-package"
+	],
+	"bugs": {
+		"url": "https://github.com/suzaku/pi-skill-filter/issues"
+	},
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/suzaku/pi-skill-filter.git"
+	},
+	"files": [
+		"index.ts"
+	],
 	"type": "module",
 	"scripts": {
 		"lint": "biome check .",
