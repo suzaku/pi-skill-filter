@@ -9,7 +9,7 @@
  * so that visibility is active immediately. A name left out keeps the skill's
  * own setting. Explicit /skill:name commands still work.
  */
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
 	CustomEditor,
@@ -17,6 +17,7 @@ import {
 	type ExtensionCommandContext,
 	getAgentDir,
 	type KeybindingsManager,
+	parseFrontmatter,
 	type Skill,
 	type Theme,
 } from "@earendil-works/pi-coding-agent";
@@ -302,7 +303,7 @@ function loadedSkills(ctx: ExtensionCommandContext): Skill[] {
 	return ctx.getSystemPromptOptions().skills ?? [];
 }
 
-function isHidden(skill: Skill, state: SkillFilterState): boolean {
+function isHidden(skill: { name: string; disableModelInvocation: boolean }, state: SkillFilterState): boolean {
 	const override = state.overrides[skill.name];
 	if (override === "off") return true;
 	if (override === "on") return false;
@@ -442,21 +443,55 @@ async function reloadAfterChange(ctx: ExtensionCommandContext, summary: string):
 interface SkillCompletion {
 	name: string;
 	description?: string;
+	hidden: boolean;
 }
 
 function skillCompletions(pi: ExtensionAPI): SkillCompletion[] {
+	const loaded = loadState();
+	const state = "state" in loaded ? loaded.state : emptyState();
 	try {
 		return pi
 			.getCommands()
 			.filter((command) => command.source === "skill" && command.name.startsWith("skill:"))
-			.map((command) => ({
-				name: command.name.slice("skill:".length),
-				description: command.description,
-			}))
+			.map((command) => {
+				const name = command.name.slice("skill:".length);
+				return {
+					name,
+					description: command.description,
+					hidden: isHidden(
+						{ name, disableModelInvocation: disablesModelInvocation(command.sourceInfo.path) },
+						state,
+					),
+				};
+			})
 			.sort((a, b) => a.name.localeCompare(b.name));
 	} catch {
 		return [];
 	}
+}
+
+const invocationFlagCache = new Map<string, { mtimeMs: number; size: number; hidden: boolean }>();
+
+/** The skill file's own `disable-model-invocation`, ignoring filter overrides. */
+function disablesModelInvocation(filePath: string): boolean {
+	let stamp: { mtimeMs: number; size: number };
+	try {
+		const file = statSync(filePath);
+		stamp = { mtimeMs: file.mtimeMs, size: file.size };
+	} catch {
+		return false;
+	}
+	const cached = invocationFlagCache.get(filePath);
+	if (cached && cached.mtimeMs === stamp.mtimeMs && cached.size === stamp.size) return cached.hidden;
+	let hidden = false;
+	try {
+		const { frontmatter } = parseFrontmatter(readFileSync(filePath, "utf-8"));
+		hidden = frontmatter["disable-model-invocation"] === true;
+	} catch {
+		hidden = false;
+	}
+	invocationFlagCache.set(filePath, { ...stamp, hidden });
+	return hidden;
 }
 
 /** Argument text of `/skill-filter ...` before the cursor, or undefined when that command is not being typed. */
@@ -484,8 +519,12 @@ function completionItems(argumentText: string, skills: readonly SkillCompletion[
 	if (!isSkillNameArgument(argumentText)) return [];
 	const subcommand = tokens[0]?.toLowerCase() === "disable" ? "disable" : "enable";
 	const query = (tokens[1] ?? "").toLowerCase();
+	// enable can only show a hidden skill; disable can only hide a visible one.
 	return skills
-		.filter((skill) => skill.name.toLowerCase().startsWith(query))
+		.filter(
+			(skill) =>
+				skill.name.toLowerCase().startsWith(query) && (subcommand === "enable" ? skill.hidden : !skill.hidden),
+		)
 		.map((skill) => ({
 			value: `${subcommand} ${skill.name} `,
 			label: skill.name,
