@@ -14,14 +14,17 @@
 		"url": "git+https://github.com/suzaku/pi-skill-filter.git"
 	},
 	"files": [
-		"index.ts"
+		"index.ts",
+		"model.ts",
+		"ui.ts"
 	],
 	"type": "module",
 	"scripts": {
 		"lint": "biome check .",
 		"lint:fix": "biome check --write .",
 		"typecheck": "tsc --noEmit",
-		"check": "biome check . && tsc --noEmit",
+		"test": "node --experimental-strip-types --test test/*.test.ts",
+		"check": "biome check . && tsc --noEmit && npm test",
 		"prepare": "sh .githooks/install.sh"
 	},
 	"pi": {

@@ -10,8 +10,9 @@
 		"esModuleInterop": true,
 		"forceConsistentCasingInFileNames": true,
 		"verbatimModuleSyntax": true,
+		"allowImportingTsExtensions": true,
 		"erasableSyntaxOnly": true,
 		"types": ["node"]
 	},
-	"include": ["index.ts"]
+	"include": ["index.ts", "model.ts", "ui.ts", "test/**/*.ts"]
 }

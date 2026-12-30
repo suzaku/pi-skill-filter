@@ -63,4 +63,6 @@ npm ci
 npm run check
 ```
 
-`npm ci` points Git at `.githooks`, so commits run the same `npm run check` as CI. Skip once with `git commit --no-verify`.
+`npm ci` points Git at `.githooks`, so commits run the same `npm run check` as CI, including the unit tests. Skip once with `git commit --no-verify`.
+
+`index.ts` is the Pi adapter. `model.ts` holds visibility rules and `skill-filter.json`. `ui.ts` is the picker and list text, and it does not import Pi.
