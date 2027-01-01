@@ -18,7 +18,7 @@ import {
 	skillFilterArgument,
 	toggleSkill,
 	withVisibility,
-} from "../model.ts";
+} from "../src/model.ts";
 
 function skill(name: string, hidden = false, filePath = `${name}.md`): SkillSnapshot {
 	return { name, description: `${name} description`, filePath, disableModelInvocation: hidden };

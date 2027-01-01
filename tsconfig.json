@@ -14,5 +14,5 @@
 		"erasableSyntaxOnly": true,
 		"types": ["node"]
 	},
-	"include": ["index.ts", "model.ts", "ui.ts", "test/**/*.ts"]
+	"include": ["src/**/*.ts", "test/**/*.ts"]
 }

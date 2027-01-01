@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { KeybindingsManager } from "@earendil-works/pi-tui";
-import { isDirty, isHidden, type SkillFilterState, toggleSkill } from "../model.ts";
-import { formatSkillList, SkillFilterComponent, type SkillRow, type ThemePort } from "../ui.ts";
+import { isDirty, isHidden, type SkillFilterState, toggleSkill } from "../src/model.ts";
+import { formatSkillList, SkillFilterComponent, type SkillRow, type ThemePort } from "../src/ui.ts";
 
 const theme: ThemePort = {
 	fg: (color, text) => `<${color}>${text}</${color}>`,

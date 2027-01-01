@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 function specifiers(file: string): string[] {
-	const source = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+	const source = readFileSync(new URL(`../src/${file}`, import.meta.url), "utf8");
 	return [...source.matchAll(/from "([^"]+)"/g)].map((match) => match[1] ?? "");
 }
 

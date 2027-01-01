@@ -14,9 +14,9 @@
 		"url": "git+https://github.com/suzaku/pi-skill-filter.git"
 	},
 	"files": [
-		"index.ts",
-		"model.ts",
-		"ui.ts"
+		"src/index.ts",
+		"src/model.ts",
+		"src/ui.ts"
 	],
 	"type": "module",
 	"scripts": {
@@ -29,7 +29,7 @@
 	},
 	"pi": {
 		"extensions": [
-			"./index.ts"
+			"./src/index.ts"
 		]
 	},
 	"peerDependencies": {
